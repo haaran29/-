@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="交流会ノート">
 <meta name="theme-color" content="#eef4f8">
 <title>交流会ノート</title>
-<meta name="app-version" content="2026-12-23a">
+<meta name="app-version" content="2026-12-23b">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <meta name="claude:search" content="オンライン手帳会の月例交流会(ブレイクアウトルーム)で出会った人を記録するスマホ用ノートアプリ。日付とルーム番号ごとに名前・ニックネーム・住まい・仕事・話した内容・タグ・また話したい印を残し、出会った人の一覧で検索や再会回数を見られる。白とセージグリーンに淡いピンクの百合を添えた、やさしい水彩風のカード型画面。">
@@ -83,6 +83,9 @@
   .btn.next{width:100%;margin-top:16px;background:var(--gold);color:#fff;font-weight:bold;font-size:18px;padding:15px}
   .moreBtn{width:100%;margin-top:12px;padding:10px;border:1px dashed #b9c9ae;border-radius:10px;background:#fff;color:#4a6646;font-size:15px;font-family:inherit}
   #roomSoFar{margin-top:12px;line-height:1.7}
+  .shareAdd{width:100%;padding:12px;margin-bottom:12px;border:1px dashed #e7a1b0;border-radius:14px;background:#fff;color:#c4607e;font-size:16px;font-family:inherit}
+  .card.share{border-left:4px solid #e7a1b0}
+  .sh{margin-top:8px}.sh span{font-size:13px;color:#c4607e}
   .btn.del{background:none;color:#c0392b;font-size:14px;margin-top:8px;width:100%}
   .favToggle{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%;font-family:inherit;text-align:left}
   .favToggle.on{border-color:var(--gold);color:#c4607e;background:#fdf0f3}
@@ -162,6 +165,23 @@
   </div>
 </div>
 
+<div class="sheet" id="shareSheet">
+  <div class="panel">
+    <h3>💬 共有タイムの記録</h3>
+    <div class="note" id="shareDate"></div>
+    <label>自分の感想(「どうだった?」に答えたこと)</label>
+    <textarea id="sMine" placeholder="例:初めての方と話せて楽しかった"></textarea>
+    <label>みんなの感想・印象に残った話</label>
+    <textarea id="sOthers" placeholder="例:ゆきさん「朝ヨガ仲間ができた」"></textarea>
+    <label>まさみんのひとこと</label>
+    <textarea id="sMasami" placeholder="例:つながりが手帳を続ける力になる"></textarea>
+    <div class="btns">
+      <button class="btn sub" id="sCancel">閉じる</button>
+      <button class="btn main" id="sSave">保存</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -170,6 +190,7 @@ const TAGS=['手帳好き','早起き仲間','ジョギング','読書','仕事�
 let data={entries:[]};
 try{const s=localStorage.getItem(KEY); if(s) data=JSON.parse(s);}catch(e){}
 if(!Array.isArray(data.entries)) data.entries=[];
+if(!data.days||typeof data.days!=='object') data.days={};
 // 以前の形式(場所を1つの欄に入れていた記録)を住まいへ移す
 data.entries.forEach(e=>{if('place' in e){if(!e.home)e.home=e.place;delete e.place;}if(e.nick==null)e.nick='';if(e.job==null)e.job='';if(e.home==null)e.home='';});
 const keyOf=e=>(e.name||e.nick||'').trim();
@@ -223,17 +244,41 @@ function entryCard(e,showDate){
   </div>`;
 }
 
+function shareCard(d){
+  const x=data.days[d]||{};
+  if(!x.mine&&!x.others&&!x.masami) return `<button class="shareAdd" data-d="${d}">💬 共有タイムの感想を書く</button>`;
+  const part=(t,v)=>v?`<div class="sh"><span>${t}</span><div class="memo">${esc(v)}</div></div>`:'';
+  return `<div class="card share"><div class="row"><b>💬 共有タイム</b><button class="edit shareEdit" data-d="${d}">編集</button></div>
+    ${part('自分の感想',x.mine)}${part('みんなの感想',x.others)}${part('まさみんのひとこと',x.masami)}</div>`;
+}
+let shareD=null;
+function openShare(d){
+  shareD=d;const x=data.days[d]||{};
+  $('shareDate').textContent=jp(d);
+  $('sMine').value=x.mine||'';$('sOthers').value=x.others||'';$('sMasami').value=x.masami||'';
+  $('shareSheet').classList.add('show');
+}
+function closeShare(){$('shareSheet').classList.remove('show');}
+$('sCancel').onclick=closeShare;
+$('shareSheet').addEventListener('click',e=>{if(e.target.id==='shareSheet')closeShare();});
+$('sSave').onclick=()=>{
+  const x={mine:$('sMine').value.trim(),others:$('sOthers').value.trim(),masami:$('sMasami').value.trim()};
+  if(x.mine||x.others||x.masami) data.days[shareD]=x; else delete data.days[shareD];
+  persist();closeShare();toast('保存しました');render();
+};
 function renderLog(){
   const es=data.entries;
-  if(!es.length){$('main').innerHTML=`<div class="empty">まだ記録はありません。<br>交流会で出会った人を<br>右下の「＋」から記録しましょう 🌸</div>`;return;}
+  if(!es.length&&!Object.keys(data.days).length){$('main').innerHTML=`<div class="empty">まだ記録はありません。<br>交流会で出会った人を<br>右下の「＋」から記録しましょう 🌸</div>`;return;}
   const by={};
   es.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
-  const dates=Object.keys(by).sort().reverse();
+  const dates=[...new Set([...Object.keys(by),...Object.keys(data.days)])].sort().reverse();
   $('main').innerHTML=dates.map(d=>{
+    by[d]=by[d]||[];
     const list=by[d].sort((a,b)=>a.room-b.room||a.created-b.created);
-    return `<div class="dateHead"><h2>${jp(d)}</h2><span>${list.length}人</span></div>`+list.map(e=>entryCard(e,false)).join('');
+    return `<div class="dateHead"><h2>${jp(d)}</h2><span>${list.length}人</span></div>`+list.map(e=>entryCard(e,false)).join('')+shareCard(d);
   }).join('');
   bindEdit();
+  document.querySelectorAll('.shareAdd,.shareEdit').forEach(b=>b.onclick=()=>openShare(b.dataset.d));
 }
 
 function renderPeople(){
@@ -292,8 +337,9 @@ function renderBackup(){
   $('copy').onclick=()=>copy(JSON.stringify(data));
   $('copyText').onclick=()=>{
     const by={};data.entries.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
-    const t=Object.keys(by).sort().map(d=>'■'+jp(d)+'\n'+by[d].sort((a,b)=>a.room-b.room).map(e=>
-      `・${e.room}回目 ${e.name||''}${e.name&&e.nick?'('+e.nick+')':(e.nick||'')}${e.fav?'★':''}${e.home||e.job?' ['+[e.home,e.job].filter(Boolean).join('/')+']':''}${e.memo?'\n　'+e.memo.replace(/\n/g,'\n　'):''}`).join('\n')).join('\n\n');
+    const sh=d=>{const x=data.days[d];if(!x)return '';return ['\n〔共有タイム〕',x.mine&&'自分の感想:'+x.mine,x.others&&'みんなの感想:'+x.others,x.masami&&'まさみんのひとこと:'+x.masami].filter(Boolean).join('\n');};
+    const t=[...new Set([...Object.keys(by),...Object.keys(data.days)])].sort().map(d=>'■'+jp(d)+'\n'+(by[d]||[]).sort((a,b)=>a.room-b.room).map(e=>
+      `・${e.room}回目 ${e.name||''}${e.name&&e.nick?'('+e.nick+')':(e.nick||'')}${e.fav?'★':''}${e.home||e.job?' ['+[e.home,e.job].filter(Boolean).join('/')+']':''}${e.memo?'\n　'+e.memo.replace(/\n/g,'\n　'):''}`).join('\n')+sh(d)).join('\n\n');
     copy(t||'(記録なし)');
   };
   $('restore').onclick=()=>{
