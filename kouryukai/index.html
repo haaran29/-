@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="交流会ノート">
 <meta name="theme-color" content="#eef4f8">
 <title>交流会ノート</title>
+<meta name="app-version" content="2026-12-23a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <meta name="claude:search" content="オンライン手帳会の月例交流会(ブレイクアウトルーム)で出会った人を記録するスマホ用ノートアプリ。日付とルーム番号ごとに名前・ニックネーム・住まい・仕事・話した内容・タグ・また話したい印を残し、出会った人の一覧で検索や再会回数を見られる。白とセージグリーンに淡いピンクの百合を添えた、やさしい水彩風のカード型画面。">
@@ -413,6 +414,13 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   window.scrollTo(0,0);render();
 });
 render();
+// 新しい版が置かれていたら自動で読み込み直す
+(async()=>{try{
+  const mine=document.querySelector('meta[name=app-version]').content;
+  const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});
+  const t=await r.text(); const m=t.match(/name="app-version" content="([^"]+)"/);
+  if(m&&m[1]!==mine){toast('新しい版に更新します');setTimeout(()=>location.replace(location.pathname+'?v='+m[1]),800);}
+}catch(e){}})();
 </script>
 </body>
 </html>
