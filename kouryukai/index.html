@@ -76,6 +76,12 @@
   .btn{flex:1;padding:13px;border:none;border-radius:12px;font-size:17px;font-family:inherit}
   .btn.main{background:var(--navy);color:#fff}
   .btn.sub{background:#e8e2d6;color:var(--ink)}
+  .mrow{display:flex;gap:6px;margin-bottom:6px}
+  .mrow input{flex:1}
+  .mhint{font-size:13px;color:#c4607e;margin:-2px 0 8px 4px}
+  .btn.next{width:100%;margin-top:16px;background:var(--gold);color:#fff;font-weight:bold;font-size:18px;padding:15px}
+  .moreBtn{width:100%;margin-top:12px;padding:10px;border:1px dashed #b9c9ae;border-radius:10px;background:#fff;color:#4a6646;font-size:15px;font-family:inherit}
+  #roomSoFar{margin-top:12px;line-height:1.7}
   .btn.del{background:none;color:#c0392b;font-size:14px;margin-top:8px;width:100%}
   .favToggle{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%;font-family:inherit;text-align:left}
   .favToggle.on{border-color:var(--gold);color:#c4607e;background:#fdf0f3}
@@ -83,7 +89,7 @@
   .history{font-size:14px;margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
   .history div{margin:3px 0}
   .note{font-size:14px;color:var(--sub)}
-  .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#333;color:#fff;
+  .toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);background:#333;color:#fff;
     padding:8px 16px;border-radius:20px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;z-index:20}
   .toast.show{opacity:.9}
 </style>
@@ -117,6 +123,12 @@
       <button data-v="1">1回目</button><button data-v="2">2回目</button>
       <button data-v="3">3回目</button><button data-v="4">4回目</button>
     </div>
+    <div id="multiBox">
+      <label>出会った人(お名前かニックネーム)</label>
+      <div id="multi"></div>
+      <button class="moreBtn" id="addRow" type="button">＋ 入力欄をふやす</button>
+    </div>
+    <div id="single">
     <label>お名前</label>
     <input type="text" id="fName" list="nameList" placeholder="例:山田 雪子" autocomplete="off">
     <datalist id="nameList"></datalist>
@@ -124,6 +136,8 @@
     <input type="text" id="fNick" list="nickList" placeholder="例:ゆきさん" autocomplete="off">
     <datalist id="nickList"></datalist>
     <div class="note" id="metBefore"></div>
+    <button class="moreBtn" id="moreBtn" type="button">＋ くわしく書く(住まい・仕事・話したこと)</button>
+    <div id="more">
     <label>住まい</label>
     <input type="text" id="fHome" placeholder="例:北海道 札幌市">
     <label>お仕事</label>
@@ -135,10 +149,14 @@
     <input type="text" id="fNewTag" placeholder="新しいタグを入れて「追加」" style="margin-top:8px;display:none">
     <label>また話したい?</label>
     <button class="favToggle" id="fFav">☆ また話したい人にする</button>
-    <div class="btns">
-      <button class="btn sub" id="cancel">やめる</button>
-      <button class="btn main" id="save">保存</button>
     </div>
+    </div>
+    <button class="btn next" id="saveAll">まとめて保存</button>
+    <div class="btns">
+      <button class="btn sub" id="cancel">閉じる</button>
+      <button class="btn main" id="save">保存して閉じる</button>
+    </div>
+    <div class="note" id="roomSoFar"></div>
     <button class="btn del" id="del">この記録を削除</button>
   </div>
 </div>
@@ -305,8 +323,20 @@ function openForm(e){
   $('del').style.display=e?'block':'none';$('del').dataset.ok='';$('del').textContent='この記録を削除';$('fNewTag').style.display='none';$('fNewTag').value='';
   $('nameList').innerHTML=[...new Set(data.entries.map(x=>x.name).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
   $('nickList').innerHTML=[...new Set(data.entries.map(x=>x.nick).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
-  drawSeg();drawTags();drawFav();showMetBefore();
+  setMore(!!e && !!(e.home||e.job||e.memo||(e.tags&&e.tags.length)||e.fav));
+  $('multiBox').style.display=e?'none':'block';$('single').style.display=e?'block':'none';
+  $('saveAll').style.display=e?'none':'block';$('save').style.display=e?'block':'none';
+  if(!e){$('multi').innerHTML='';for(let i=0;i<4;i++)addRow();}
+  drawSeg();drawTags();drawFav();showMetBefore();drawSoFar();
   $('sheet').classList.add('show');
+  if(!e) setTimeout(()=>{const f=$('multi').querySelector('input');f&&f.focus();},300);
+}
+function setMore(on){$('more').style.display=on?'block':'none';$('moreBtn').style.display=on?'none':'block';}
+function drawSoFar(){
+  if(editing){$('roomSoFar').innerHTML='';return;}
+  const d=$('fDate').value||form.date;
+  const list=data.entries.filter(e=>e.date===d&&+e.room===+form.room);
+  $('roomSoFar').innerHTML=list.length?`この${form.room}回目で記録した人(${list.length}人):<b>${list.map(e=>esc(e.name||e.nick)).join('、')}</b>`:'';
 }
 function closeForm(){$('sheet').classList.remove('show');}
 function drawSeg(){document.querySelectorAll('#fRoom button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+form.room));}
@@ -330,17 +360,48 @@ function showMetBefore(){
   } else $('metBefore').textContent='';
 }
 $('fName').addEventListener('change',showMetBefore);$('fNick').addEventListener('change',showMetBefore);
-document.querySelectorAll('#fRoom button').forEach(b=>b.onclick=()=>{form.room=+b.dataset.v;drawSeg();});
+document.querySelectorAll('#fRoom button').forEach(b=>b.onclick=()=>{form.room=+b.dataset.v;drawSeg();drawSoFar();});
+$('moreBtn').onclick=()=>setMore(true);
+$('fDate').addEventListener('change',drawSoFar);
 $('fFav').onclick=()=>{form.fav=!form.fav;drawFav();};
 $('cancel').onclick=closeForm;
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeForm();});
-$('save').onclick=()=>{
+function saveEntry(){
   const name=$('fName').value.trim(), nick=$('fNick').value.trim();
-  if(!name&&!nick){toast('お名前かニックネームを入れてください');return;}
+  if(!name&&!nick){toast('お名前かニックネームを入れてください');return false;}
   Object.assign(form,{date:$('fDate').value||defaultDate(),name,nick,home:$('fHome').value.trim(),job:$('fJob').value.trim(),memo:$('fMemo').value.trim()});
   if(editing){Object.assign(editing,form);}
   else data.entries.push({...form,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:Date.now()});
-  persist();closeForm();toast('保存しました');render();
+  persist();render();return true;
+}
+$('save').onclick=()=>{if(saveEntry()){closeForm();toast('保存しました');}};
+function addRow(){
+  const d=document.createElement('div');
+  d.innerHTML=`<div class="mrow"><input type="text" class="mName" list="nameList" placeholder="お名前" autocomplete="off"><input type="text" class="mNick" list="nickList" placeholder="ニックネーム" autocomplete="off"></div><div class="mhint"></div>`;
+  const [n,k]=d.querySelectorAll('input'), h=d.querySelector('.mhint');
+  const check=()=>{
+    const nv=n.value.trim(), kv=k.value.trim();
+    const p=data.entries.filter(e=>(nv&&(e.name||'').trim()===nv)||(kv&&(e.nick||'').trim()===kv)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    if(p){if(!n.value&&p.name)n.value=p.name;if(!k.value&&p.nick)k.value=p.nick;h.textContent='🔁 前にも会った人(前回 '+jp(p.date)+')';}else h.textContent='';
+  };
+  n.addEventListener('change',check);k.addEventListener('change',check);
+  $('multi').appendChild(d);return n;
+}
+$('addRow').onclick=()=>addRow().focus();
+$('saveAll').onclick=()=>{
+  const date=$('fDate').value||defaultDate();
+  const rows=[...$('multi').querySelectorAll('.mrow')].map(r=>({name:r.querySelector('.mName').value.trim(),nick:r.querySelector('.mNick').value.trim()})).filter(x=>x.name||x.nick);
+  if(!rows.length){toast('お名前かニックネームを入れてください');return;}
+  rows.forEach((x,i)=>{
+    const prev=data.entries.filter(e=>(x.name&&e.name===x.name)||(x.nick&&e.nick===x.nick)).sort((a,b)=>b.date.localeCompare(a.date))[0]||{};
+    data.entries.push({date,room:form.room,name:x.name,nick:x.nick,home:prev.home||'',job:prev.job||'',memo:'',tags:[],fav:false,
+      id:Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),created:Date.now()+i});
+  });
+  persist();render();
+  $('multi').innerHTML='';for(let i=0;i<4;i++)addRow();
+  const was=form.room; if(form.room<4){form.room++;drawSeg();}
+  drawSoFar();$('sheet').querySelector('.panel').scrollTop=0;
+  toast(form.room>was?`${rows.length}人を保存。次は${form.room}回目です`:`${rows.length}人を保存しました`);
 };
 $('del').onclick=()=>{
   const b=$('del');if(!editing)return;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='もう一度押すと削除します';return;}
