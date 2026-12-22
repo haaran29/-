@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="交流会ノート">
 <meta name="theme-color" content="#eef4f8">
 <title>交流会ノート</title>
-<meta name="app-version" content="2026-12-23b">
+<meta name="app-version" content="2026-12-23c">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <meta name="claude:search" content="オンライン手帳会の月例交流会(ブレイクアウトルーム)で出会った人を記録するスマホ用ノートアプリ。日付とルーム番号ごとに名前・ニックネーム・住まい・仕事・話した内容・タグ・また話したい印を残し、出会った人の一覧で検索や再会回数を見られる。白とセージグリーンに淡いピンクの百合を添えた、やさしい水彩風のカード型画面。">
@@ -84,6 +84,10 @@
   .moreBtn{width:100%;margin-top:12px;padding:10px;border:1px dashed #b9c9ae;border-radius:10px;background:#fff;color:#4a6646;font-size:15px;font-family:inherit}
   #roomSoFar{margin-top:12px;line-height:1.7}
   .shareAdd{width:100%;padding:12px;margin-bottom:12px;border:1px dashed #e7a1b0;border-radius:14px;background:#fff;color:#c4607e;font-size:16px;font-family:inherit}
+  .oEdit{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
+  .oEdit input,.oEdit textarea{border:none;border-bottom:1px solid var(--line);border-radius:0;padding:6px 4px}
+  .oEdit textarea{min-height:60px;border-bottom:none}
+  .oRow{margin:4px 0 8px}.oRow b{font-size:15px}
   .card.share{border-left:4px solid #e7a1b0}
   .sh{margin-top:8px}.sh span{font-size:13px;color:#c4607e}
   .btn.del{background:none;color:#c0392b;font-size:14px;margin-top:8px;width:100%}
@@ -171,9 +175,11 @@
     <div class="note" id="shareDate"></div>
     <label>自分の感想(「どうだった?」に答えたこと)</label>
     <textarea id="sMine" placeholder="例:初めての方と話せて楽しかった"></textarea>
-    <label>みんなの感想・印象に残った話</label>
-    <textarea id="sOthers" placeholder="例:ゆきさん「朝ヨガ仲間ができた」"></textarea>
-    <label>まさみんのひとこと</label>
+    <label>みんなの感想</label>
+    <div id="sOthers"></div>
+    <datalist id="peopleList"></datalist>
+    <button class="moreBtn" id="sAddRow" type="button">＋ 感想の欄をふやす</button>
+    <label>まさみんの感想</label>
     <textarea id="sMasami" placeholder="例:つながりが手帳を続ける力になる"></textarea>
     <div class="btns">
       <button class="btn sub" id="sCancel">閉じる</button>
@@ -244,26 +250,43 @@ function entryCard(e,showDate){
   </div>`;
 }
 
+function othersOf(x){
+  if(!x||!x.others) return [];
+  if(typeof x.others==='string') return [{name:'',text:x.others}];
+  return x.others.filter(o=>o.name||o.text);
+}
+function addORow(o={}){
+  const d=document.createElement('div');d.className='oEdit';
+  d.innerHTML=`<input type="text" class="oName" list="peopleList" placeholder="名前・ニックネーム" autocomplete="off"><textarea class="oText" placeholder="感想"></textarea>`;
+  d.querySelector('.oName').value=o.name||'';d.querySelector('.oText').value=o.text||'';
+  $('sOthers').appendChild(d);return d.querySelector('.oName');
+}
 function shareCard(d){
   const x=data.days[d]||{};
-  if(!x.mine&&!x.others&&!x.masami) return `<button class="shareAdd" data-d="${d}">💬 共有タイムの感想を書く</button>`;
+  if(!x.mine&&!othersOf(x).length&&!x.masami) return `<button class="shareAdd" data-d="${d}">💬 共有タイムの感想を書く</button>`;
   const part=(t,v)=>v?`<div class="sh"><span>${t}</span><div class="memo">${esc(v)}</div></div>`:'';
+  const ot=othersOf(x);
+  const oh=ot.length?`<div class="sh"><span>みんなの感想</span>${ot.map(o=>`<div class="oRow">${o.name?`<b>${esc(o.name)}</b>`:''}<div class="memo">${esc(o.text)}</div></div>`).join('')}</div>`:'';
   return `<div class="card share"><div class="row"><b>💬 共有タイム</b><button class="edit shareEdit" data-d="${d}">編集</button></div>
-    ${part('自分の感想',x.mine)}${part('みんなの感想',x.others)}${part('まさみんのひとこと',x.masami)}</div>`;
+    ${part('自分の感想',x.mine)}${oh}${part('まさみんの感想',x.masami)}</div>`;
 }
 let shareD=null;
 function openShare(d){
   shareD=d;const x=data.days[d]||{};
   $('shareDate').textContent=jp(d);
-  $('sMine').value=x.mine||'';$('sOthers').value=x.others||'';$('sMasami').value=x.masami||'';
+  $('sMine').value=x.mine||'';$('sMasami').value=x.masami||'';
+  $('peopleList').innerHTML=[...new Set(data.entries.flatMap(e=>[e.nick,e.name]).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
+  $('sOthers').innerHTML='';const ot=othersOf(x);ot.forEach(o=>addORow(o));for(let i=ot.length;i<3;i++)addORow();
   $('shareSheet').classList.add('show');
 }
 function closeShare(){$('shareSheet').classList.remove('show');}
 $('sCancel').onclick=closeShare;
+$('sAddRow').onclick=()=>addORow().focus();
 $('shareSheet').addEventListener('click',e=>{if(e.target.id==='shareSheet')closeShare();});
 $('sSave').onclick=()=>{
-  const x={mine:$('sMine').value.trim(),others:$('sOthers').value.trim(),masami:$('sMasami').value.trim()};
-  if(x.mine||x.others||x.masami) data.days[shareD]=x; else delete data.days[shareD];
+  const others=[...$('sOthers').querySelectorAll('.oEdit')].map(r=>({name:r.querySelector('.oName').value.trim(),text:r.querySelector('.oText').value.trim()})).filter(o=>o.name||o.text);
+  const x={mine:$('sMine').value.trim(),others,masami:$('sMasami').value.trim()};
+  if(x.mine||others.length||x.masami) data.days[shareD]=x; else delete data.days[shareD];
   persist();closeShare();toast('保存しました');render();
 };
 function renderLog(){
@@ -337,7 +360,7 @@ function renderBackup(){
   $('copy').onclick=()=>copy(JSON.stringify(data));
   $('copyText').onclick=()=>{
     const by={};data.entries.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
-    const sh=d=>{const x=data.days[d];if(!x)return '';return ['\n〔共有タイム〕',x.mine&&'自分の感想:'+x.mine,x.others&&'みんなの感想:'+x.others,x.masami&&'まさみんのひとこと:'+x.masami].filter(Boolean).join('\n');};
+    const sh=d=>{const x=data.days[d];if(!x)return '';return ['\n〔共有タイム〕',x.mine&&'自分の感想:'+x.mine,othersOf(x).length&&'みんなの感想:\n'+othersOf(x).map(o=>'　'+(o.name?o.name+':':'')+o.text).join('\n'),x.masami&&'まさみんの感想:'+x.masami].filter(Boolean).join('\n');};
     const t=[...new Set([...Object.keys(by),...Object.keys(data.days)])].sort().map(d=>'■'+jp(d)+'\n'+(by[d]||[]).sort((a,b)=>a.room-b.room).map(e=>
       `・${e.room}回目 ${e.name||''}${e.name&&e.nick?'('+e.nick+')':(e.nick||'')}${e.fav?'★':''}${e.home||e.job?' ['+[e.home,e.job].filter(Boolean).join('/')+']':''}${e.memo?'\n　'+e.memo.replace(/\n/g,'\n　'):''}`).join('\n')+sh(d)).join('\n\n');
     copy(t||'(記録なし)');
