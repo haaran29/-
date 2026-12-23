@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="交流会ノート">
 <meta name="theme-color" content="#eef4f8">
 <title>交流会ノート</title>
-<meta name="app-version" content="2026-12-23c">
+<meta name="app-version" content="2026-12-23d">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <meta name="claude:search" content="オンライン手帳会の月例交流会(ブレイクアウトルーム)で出会った人を記録するスマホ用ノートアプリ。日付とルーム番号ごとに名前・ニックネーム・住まい・仕事・話した内容・タグ・また話したい印を残し、出会った人の一覧で検索や再会回数を見られる。白とセージグリーンに淡いピンクの百合を添えた、やさしい水彩風のカード型画面。">
@@ -87,6 +87,10 @@
   .oEdit{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
   .oEdit input,.oEdit textarea{border:none;border-bottom:1px solid var(--line);border-radius:0;padding:6px 4px}
   .oEdit textarea{min-height:60px;border-bottom:none}
+  .oM{background:#fdf0f3;border-radius:8px;padding:6px 8px;margin-top:4px}
+  .oM span{font-size:13px;color:#c4607e}
+  .oEdit .oM textarea{background:transparent;min-height:50px;padding:4px 0}
+  .oMs{margin-top:4px;padding:6px 10px;background:#fdf0f3;border-radius:8px;font-size:15px;white-space:pre-wrap}
   .oRow{margin:4px 0 8px}.oRow b{font-size:15px}
   .card.share{border-left:4px solid #e7a1b0}
   .sh{margin-top:8px}.sh span{font-size:13px;color:#c4607e}
@@ -253,12 +257,12 @@ function entryCard(e,showDate){
 function othersOf(x){
   if(!x||!x.others) return [];
   if(typeof x.others==='string') return [{name:'',text:x.others}];
-  return x.others.filter(o=>o.name||o.text);
+  return x.others.filter(o=>o.name||o.text||o.masami);
 }
 function addORow(o={}){
   const d=document.createElement('div');d.className='oEdit';
-  d.innerHTML=`<input type="text" class="oName" list="peopleList" placeholder="名前・ニックネーム" autocomplete="off"><textarea class="oText" placeholder="感想"></textarea>`;
-  d.querySelector('.oName').value=o.name||'';d.querySelector('.oText').value=o.text||'';
+  d.innerHTML=`<input type="text" class="oName" list="peopleList" placeholder="名前・ニックネーム" autocomplete="off"><textarea class="oText" placeholder="感想"></textarea><div class="oM"><span>まさみんのひとこと</span><textarea class="oMasami" placeholder="この感想へのまさみんの言葉"></textarea></div>`;
+  d.querySelector('.oName').value=o.name||'';d.querySelector('.oText').value=o.text||'';d.querySelector('.oMasami').value=o.masami||'';
   $('sOthers').appendChild(d);return d.querySelector('.oName');
 }
 function shareCard(d){
@@ -266,7 +270,7 @@ function shareCard(d){
   if(!x.mine&&!othersOf(x).length&&!x.masami) return `<button class="shareAdd" data-d="${d}">💬 共有タイムの感想を書く</button>`;
   const part=(t,v)=>v?`<div class="sh"><span>${t}</span><div class="memo">${esc(v)}</div></div>`:'';
   const ot=othersOf(x);
-  const oh=ot.length?`<div class="sh"><span>みんなの感想</span>${ot.map(o=>`<div class="oRow">${o.name?`<b>${esc(o.name)}</b>`:''}<div class="memo">${esc(o.text)}</div></div>`).join('')}</div>`:'';
+  const oh=ot.length?`<div class="sh"><span>みんなの感想</span>${ot.map(o=>`<div class="oRow">${o.name?`<b>${esc(o.name)}</b>`:''}<div class="memo">${esc(o.text||'')}</div>${o.masami?`<div class="oMs">🌸 まさみん:${esc(o.masami)}</div>`:''}</div>`).join('')}</div>`:'';
   return `<div class="card share"><div class="row"><b>💬 共有タイム</b><button class="edit shareEdit" data-d="${d}">編集</button></div>
     ${part('自分の感想',x.mine)}${oh}${part('まさみんの感想',x.masami)}</div>`;
 }
@@ -284,7 +288,7 @@ $('sCancel').onclick=closeShare;
 $('sAddRow').onclick=()=>addORow().focus();
 $('shareSheet').addEventListener('click',e=>{if(e.target.id==='shareSheet')closeShare();});
 $('sSave').onclick=()=>{
-  const others=[...$('sOthers').querySelectorAll('.oEdit')].map(r=>({name:r.querySelector('.oName').value.trim(),text:r.querySelector('.oText').value.trim()})).filter(o=>o.name||o.text);
+  const others=[...$('sOthers').querySelectorAll('.oEdit')].map(r=>({name:r.querySelector('.oName').value.trim(),text:r.querySelector('.oText').value.trim(),masami:r.querySelector('.oMasami').value.trim()})).filter(o=>o.name||o.text||o.masami);
   const x={mine:$('sMine').value.trim(),others,masami:$('sMasami').value.trim()};
   if(x.mine||others.length||x.masami) data.days[shareD]=x; else delete data.days[shareD];
   persist();closeShare();toast('保存しました');render();
@@ -360,7 +364,7 @@ function renderBackup(){
   $('copy').onclick=()=>copy(JSON.stringify(data));
   $('copyText').onclick=()=>{
     const by={};data.entries.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
-    const sh=d=>{const x=data.days[d];if(!x)return '';return ['\n〔共有タイム〕',x.mine&&'自分の感想:'+x.mine,othersOf(x).length&&'みんなの感想:\n'+othersOf(x).map(o=>'　'+(o.name?o.name+':':'')+o.text).join('\n'),x.masami&&'まさみんの感想:'+x.masami].filter(Boolean).join('\n');};
+    const sh=d=>{const x=data.days[d];if(!x)return '';return ['\n〔共有タイム〕',x.mine&&'自分の感想:'+x.mine,othersOf(x).length&&'みんなの感想:\n'+othersOf(x).map(o=>'　'+(o.name?o.name+':':'')+(o.text||'')+(o.masami?'\n　　→まさみん:'+o.masami:'')).join('\n'),x.masami&&'まさみんの感想:'+x.masami].filter(Boolean).join('\n');};
     const t=[...new Set([...Object.keys(by),...Object.keys(data.days)])].sort().map(d=>'■'+jp(d)+'\n'+(by[d]||[]).sort((a,b)=>a.room-b.room).map(e=>
       `・${e.room}回目 ${e.name||''}${e.name&&e.nick?'('+e.nick+')':(e.nick||'')}${e.fav?'★':''}${e.home||e.job?' ['+[e.home,e.job].filter(Boolean).join('/')+']':''}${e.memo?'\n　'+e.memo.replace(/\n/g,'\n　'):''}`).join('\n')+sh(d)).join('\n\n');
     copy(t||'(記録なし)');
